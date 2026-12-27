@@ -14,7 +14,7 @@ const fmt = RECO.fmt, fmt0 = RECO.fmt0;
 const f0 = n => n==null?'—':Math.round(n).toLocaleString('pt-BR');
 const catClass = c => ({'Crítica':'b-crit','Alta':'b-alta','Média':'b-media','Baixa':'b-baixa'}[c]||'b-baixa');
 const catColor = c => ({'Crítica':'#c0142c','Alta':'#e8590c','Média':'#e6a700','Baixa':'#1b9e5a'}[c]||'#1b9e5a');
-const covIcon = m => m.saude_limitada ? `<span title="Dados de saúde limitados: este município não possui hospital com registro de internações (SIH). Apenas óbitos por neoplasia (SIM, por residência) estão disponíveis. A leitura prioriza a dimensão ambiental." style="cursor:help;color:#e6a700;font-size:13px">⚠️ dados parciais</span>` : '';
+const covIcon = m => m.saude_limitada ? `<span title="Dados de saúde sinalizados como parciais no conjunto original. A cobertura do SIH deve ser confirmada na extração." style="cursor:help;color:#e6a700;font-size:13px">⚠️ dados parciais</span>` : '';
 
 const state = { view:'overview', cod: D.meta.municipios[0].cod };
 
@@ -23,7 +23,7 @@ const TITLES = {
   priority:['Prioridades & Decisão','Índice composto e recomendações para gestão pública'],
   saude:['Saúde','Internações, óbitos, séries anuais e mensais por agravo'],
   ambiente:['Ambiente & Clima','Atmosfera, qualidade do ar e uso da terra'],
-  correl:['Saúde × Ambiente','Correlações estatísticas e relações de causa provável'],
+  correl:['Saúde × Ambiente','Associações estatísticas exploratórias (sem inferência causal)'],
   municipio:['Perfil do Município','Diagnóstico completo de saúde e ambiente'],
   comparar:['Comparar','Municípios, anos e meses — confronto direto'],
   sazonal:['Sazonalidade','Padrões mensais de saúde e clima'],
@@ -171,9 +171,9 @@ function renderOverview(root){
   root.innerHTML = `
   <div class="grid g4" style="margin-bottom:18px">
     ${kpi('População da regional', f0(r.pop_total),'hab', `${r.n_municipios} municípios · IBGE Censo 2022`,'👥','#0e7c7b')}
-    ${kpi('Internações (SIH/SUS)', f0(r.total_internacoes),'', `${r.ano_min}–${r.ano_max} · ${r.n_grupos} grupos · por residência`,'🏥','#1c6dd0')}
+    ${kpi('Soma dos grupos SIH/SUS', f0(r.total_internacoes),'', `${r.ano_min}–${r.ano_max} · ${r.n_grupos} grupos com sobreposição · não é total único`,'🏥','#1c6dd0')}
     ${kpi('Óbitos registrados (SIM)', f0(r.total_obitos),'', `8 categorias · ${r.ano_min}–${r.ano_max_obito}`,'🕯️','#6741d9')}
-    ${kpi('Municípios em prioridade alta+', critCount,'', `de ${r.n_municipios} · necessitam atenção reforçada`,'🎯','#e8590c')}
+    ${kpi('Municípios em prioridade alta+ (experimental)', critCount,'', `de ${r.n_municipios} · necessitam atenção reforçada`,'🎯','#e8590c')}
   </div>
 
   <div class="grid g4" style="margin-bottom:18px">
@@ -193,7 +193,7 @@ function renderOverview(root){
 
   <div class="grid g2" style="margin-top:18px">
     ${chartCard('🏥 Principais agravos de saúde da regional','Total de internações/óbitos recentes (2020–'+r.ano_max+') por grupo','chTopDoencas','lg')}
-    ${chartCard('🌫️ Qualidade do ar na regional','PM2.5 médio anual vs. padrões CONAMA e OMS','chArRegional','lg')}
+    ${chartCard('🌫️ Qualidade do ar na regional','PM2.5 médio anual (2024) vs. referências comparativas PI-2/OMS','chArRegional','lg')}
   </div>
 
   <div class="grid g2" style="margin-top:18px">
@@ -201,7 +201,7 @@ function renderOverview(root){
     ${chartCard('🦟 Evolução dos principais agravos','Séries anuais regionais ('+r.ano_min+'–'+r.ano_max+')','chSaudeReg','')}
   </div>
 
-  <div class="footnote">⚠️ <b>Leitura para gestores:</b> o índice de prioridade é uma ferramenta de triagem comparativa entre municípios da regional, não um diagnóstico clínico. Combine sempre com conhecimento local e vigilância em campo.</div>
+  <div class="footnote">⚠️ <b>Leitura para gestores:</b> o índice de prioridade é uma ferramenta experimental de triagem comparativa, não um diagnóstico clínico. O agregado SIH soma grupos de CID-10 que se sobrepõem (por exemplo, respiratórios J00–J99 e seus subgrupos), e o índice combina internações e óbitos. Os valores não representam pessoas nem internações únicas e não devem ser usados isoladamente para alocar recursos. A unidade geográfica da extração SIH (residência ou internação) precisa de confirmação.</div>
   `;
 
   // ranking
@@ -231,7 +231,7 @@ function renderOverview(root){
   // add CONAMA/OMS marklines via re-mount
   const arInst=echarts.getInstanceByDom(document.getElementById('chArRegional'));
   if(arInst) arInst.setOption({series:[{markLine:{silent:true,symbol:'none',data:[
-    {yAxis:D.meta.referencias.CONAMA_PM25,label:{formatter:'CONAMA '+D.meta.referencias.CONAMA_PM25,color:'#c0142c',position:'insideEndTop',fontSize:10},lineStyle:{color:'#c0142c',type:'dashed'}},
+    {yAxis:D.meta.referencias.CONAMA_PM25,label:{formatter:'PI-2 (2025+) '+D.meta.referencias.CONAMA_PM25,color:'#c0142c',position:'insideEndTop',fontSize:10},lineStyle:{color:'#c0142c',type:'dashed'}},
     {yAxis:D.meta.referencias.OMS_PM25,label:{formatter:'OMS '+D.meta.referencias.OMS_PM25,color:'#1b9e5a',position:'insideEndBottom',fontSize:10},lineStyle:{color:'#1b9e5a',type:'dashed'}}]}}]});
 
   // clima regional (temp + precip dual axis)
@@ -255,7 +255,7 @@ function renderOverview(root){
 function renderPriority(root){
   const W=D.meta.pesos_indice;
   root.innerHTML=`
-  <div class="section-desc">O <b>Índice de Prioridade</b> classifica os municípios para apoiar a alocação de recursos. Combina três eixos normalizados (0–100): carga de saúde (taxa por 100 mil hab.), tendência de agravamento e pressão ambiental (qualidade do ar, aquecimento e perda florestal).</div>
+  <div class="section-desc">O <b>Índice de Prioridade</b> é experimental e combina três eixos: soma de grupos de saúde por 100 mil hab. (SIH + SIM, incluindo CID-10 sobrepostos), tendência de agravamento e pressão ambiental. Não representa risco individual, incidência ou necessidade de intervenção validada. Confirme a origem territorial SIH e a metodologia antes de orientar recursos.</div>
 
   <div class="toolbar">
     <div class="stat-inline">
@@ -335,7 +335,7 @@ function buildPriTable(sortKey='score',asc=false){
   const H=[['nome','Município'],['pop','População'],['score','Índice'],['carga','Carga /100k'],['agr','% agravos↑'],['amb','Pressão amb.'],['pm25','PM2.5'],['cat','Classe']];
   t.innerHTML=`<thead><tr>${H.map(h=>`<th data-k="${h[0]}">${h[1]}</th>`).join('')}</tr></thead><tbody>${
     ms.map(({m,p})=>`<tr data-cod="${m.cod}" style="cursor:pointer">
-      <td><b>${m.nome}</b> ${m.saude_limitada?'<span title="Dados de saúde limitados (sem hospital local; apenas óbitos por neoplasia)." style="cursor:help">⚠️</span>':''}</td><td class="num">${f0(m.pop)}</td>
+      <td><b>${m.nome}</b> ${m.saude_limitada?'<span title="Dados de saúde sinalizados como parciais na base original." style="cursor:help">⚠️</span>':''}</td><td class="num">${f0(m.pop)}</td>
       <td class="num" style="color:${catColor(m.categoria)}">${p.score}</td>
       <td class="num">${f0(p.carga_100k)}</td><td class="num">${p.agravamento}%</td>
       <td class="num">${p.n_amb??'—'}</td><td class="num">${p.pm25!=null?fmt(p.pm25):'—'}</td>
@@ -365,8 +365,8 @@ function renderSaude(root){
     ${chartCard('🏥 Ranking de municípios','Casos no período por município (clique para abrir o perfil)','sdRank','lg')}
   </div>
   <div class="grid g2" style="margin-top:18px">
-    ${chartCard('🧬 Composição por agravo','Participação de cada grupo (escopo selecionado)','sdDonut','lg')}
-    ${chartCard('🗓️ Sazonalidade / Heatmap','Padrão temporal do agravo selecionado','sdHeat','lg')}
+    ${chartCard('🧬 Composição por agravo','Soma dos grupos selecionados, com possíveis sobreposições; não é composição de casos únicos.','sdDonut','lg')}
+    ${chartCard('🗓️ Sazonalidade / Heatmap (SIH)','Padrão mensal das internações; SIM está disponível apenas em escala anual.','sdHeat','lg')}
   </div>
   <div class="card" style="margin-top:18px"><div class="card-head"><div><h3>🕯️ Óbitos (SIM) por categoria</h3>
     <div class="card-sub">Mortalidade anual por residência (${D.resumo.ano_min}–${D.resumo.ano_max_obito}) · inclui doenças infecciosas/parasitárias</div></div></div>
@@ -385,7 +385,10 @@ function renderSaude(root){
   bindPills('sdGran',v=>{stSaude.gran=v;draw();});
   function draw(){
     if(!document.getElementById('sdKpis'))return;
-    const {scope:sc,grupo:gp,sis,gran,metr}=stSaude;
+    const {scope:sc,grupo:gp,sis:selectedSis,gran,metr}=stSaude;
+    // Dados mensais estão disponíveis apenas no SIH. A seleção anual é mantida para quando o usuário retorna à visão anual.
+    const sis=gran==='mensal'?'sih':selectedSis;
+    document.querySelectorAll('#sdSis button').forEach(b=>{b.disabled=(gran==='mensal'&&b.dataset.v!=='sih');b.classList.toggle('active',b.dataset.v===sis);});
     const prop=metr==='prop';
     const scl=(v,pref)=>v==null?null:(prop?+(v/pref*100000).toFixed(prop?1:0):v);
     const uni=prop?'/100k':'';
@@ -393,7 +396,7 @@ function renderSaude(root){
     // aviso de cobertura
     const lim=sc && D.meta.municipios.find(m=>m.cod===sc)?.saude_limitada;
     document.getElementById('sdLimit').innerHTML = lim?
-      `<div class="alert warn" style="margin-bottom:16px"><div class="a-ico">⚠️</div><div class="a-body"><b>${NOMES[sc]} não possui hospital com registro de internações (SIH).</b> Apenas óbitos por neoplasia (SIM, por residência) estão disponíveis — internações ocorrem em Cáceres/Mirassol. Veja a regional para o quadro completo.</div></div>`:'';
+      `<div class="alert warn" style="margin-bottom:16px"><div class="a-ico">⚠️</div><div class="a-body"><b>${NOMES[sc]}: cobertura de saúde sinalizada como parcial.</b> Confira o recorte territorial da extração SIH antes de atribuir lacunas a local de residência ou hospital.</div></div>`:'';
     // KPIs
     const totSih=totalEscopoGrupo(sc,gp,'sih'), totSim=totalEscopoGrupo(sc,gp,'sim');
     const totSel=totalEscopoGrupo(sc,gp,sis);
@@ -402,12 +405,12 @@ function renderSaude(root){
     // principal agravo do escopo
     let topG=null,topV=-1; for(const g in G){const v=totalEscopoGrupo(sc,g,sis,[2020,2021,2022,2023,2024]); if(v>topV){topV=v;topG=g;}}
     document.getElementById('sdKpis').innerHTML=
-      kpi('Internações (SIH)',f0(totSih),'',`${D.resumo.ano_min}–${D.resumo.ano_max} · ${nomeEscopo(sc)}`,'🏥','#1c6dd0')+
-      kpi('Óbitos (SIM)',f0(totSim),'',`${D.resumo.ano_min}–${D.resumo.ano_max_obito}`,'🕯️','#6741d9')+
-      kpi('Taxa anual recente',f0(taxa),'/100k hab','média 2020–'+D.resumo.ano_max,'📊','#0e7c7b')+
+      kpi(gp?'Registros SIH no grupo':'Soma dos grupos SIH',f0(totSih),'',`${D.resumo.ano_min}–${D.resumo.ano_max} · ${nomeEscopo(sc)}`,'🏥','#1c6dd0')+
+      kpi(gp?'Registros SIM no grupo':'Soma dos grupos SIM',f0(totSim),'',`${D.resumo.ano_min}–${D.resumo.ano_max_obito}`,'🕯️','#6741d9')+
+      kpi(gp?'Taxa anual do grupo':'Taxa composta (não única)',f0(taxa),'/100k hab','média 2020–2024','📊','#0e7c7b')+
       kpi('Principal agravo',G[topG]?G[topG].label.split(' ')[0]:'—','',`${f0(topV)} casos recentes`,'📈','#d6336c');
     // série temporal
-    const tagEl=document.getElementById('sdSerieTag'); tagEl.textContent=(gran==='anual'?'anual':'climatologia mensal')+(prop?' · /100k hab':'');
+    const tagEl=document.getElementById('sdSerieTag'); tagEl.textContent=(gran==='anual'?'anual':'climatologia mensal SIH (SIM somente anual)')+(prop?' · /100k hab':'');
     const pref=popEscopo(sc);
     const ie=echarts.getInstanceByDom(document.getElementById('sdSerie')); if(ie)ie.dispose();
     if(gran==='anual'){
@@ -496,11 +499,11 @@ function renderMunicipio(root){
     </div>
     <div class="card-sub" style="margin-top:14px;font-size:13.5px;color:#445a66">${RECO.diagnostico(cod)}</div>
   </div>
-  ${m.saude_limitada?`<div class="alert warn" style="margin-bottom:18px"><div class="a-ico">⚠️</div><div class="a-body"><b>Cobertura de saúde limitada.</b> Este município não possui hospital com registros de internação (SIH/SUS) — pacientes são internados em Cáceres ou Mirassol d'Oeste. Apenas <b>óbitos por neoplasia</b> (SIM/DO, por município de residência) estão disponíveis. Por isso, a análise de saúde é parcial e o índice de prioridade reflete principalmente a <b>dimensão ambiental</b>. Use os dados de saúde da regional como referência complementar.</div></div>`:''}
+  ${m.saude_limitada?`<div class="alert warn" style="margin-bottom:18px"><div class="a-ico">⚠️</div><div class="a-body"><b>Cobertura de saúde sinalizada como parcial na base original.</b> Não atribua lacunas a hospitais ou à ausência de doenças sem conferir o recorte territorial e a cobertura da extração.</div></div>`:''}
 
   <div class="grid g4" style="margin-bottom:18px">
-    ${kpi('Internações recentes', f0(totalMuniGrupo(cod)),'', '2020–'+D.resumo.ano_max,'🏥','#1c6dd0')}
-    ${kpi('Carga por 100 mil hab.', f0(pri.carga_100k),'', 'taxa anual média recente','📊','#0e7c7b')}
+    ${kpi('Soma de grupos SIH + SIM', f0(totalMuniGrupo(cod)),'', '2020–2024 · grupos sobrepostos','🏥','#1c6dd0')}
+    ${kpi('Carga composta /100 mil hab.', f0(pri.carga_100k),'', 'índice experimental · SIH + SIM','📊','#0e7c7b')}
     ${kpi('PM2.5 mais recente', pri.pm25!=null?fmt(pri.pm25):'—','µg/m³', arBadge(pri.pm25,'pm25'),'🌫️','#e8590c')}
     ${kpi('Agravos em alta', pri.agravamento+'%','', 'dos grupos monitorados','📈','#d6336c')}
   </div>
@@ -725,10 +728,10 @@ function cmpAnos(body){
     const pmA=ambAnualEscopo(scope,'pm25')[yA], pmB=ambAnualEscopo(scope,'pm25')[yB];
     const chg=totA?((totB-totA)/totA*100):0;
     document.getElementById('anKpis').innerHTML=
-      kpi('Casos '+yA,f0(totA),'',nomeEscopo(scope),'📋','#94a3b8')+
-      kpi('Casos '+yB,f0(totB),'',(chg>=0?'+':'')+chg.toFixed(0)+'% vs '+yA,'📋','#0e7c7b')+
+      kpi('Soma dos grupos '+yA,f0(totA),'',nomeEscopo(scope),'📋','#94a3b8')+
+      kpi('Soma dos grupos '+yB,f0(totB),'',(chg>=0?'+':'')+chg.toFixed(0)+'% vs '+yA,'📋','#0e7c7b')+
       kpi('Temp. '+yA+' → '+yB,(tA!=null?fmt(tA):'—')+' → '+(tB!=null?fmt(tB):'—'),'°C',(tA!=null&&tB!=null?((tB-tA>=0?'+':'')+(tB-tA).toFixed(1)+'°C'):''),'🌡️','#e8590c')+
-      kpi('PM2.5 '+yA+' → '+yB,(pmA!=null?fmt(pmA):'—')+' → '+(pmB!=null?fmt(pmB):'—'),'µg/m³','',(pmB>pmA?'🔺':'🔻'),'#6741d9');
+      kpi('PM2.5 '+yA+' → '+yB,(pmA!=null?fmt(pmA):'—')+' → '+(pmB!=null?fmt(pmB):'—'),'µg/m³','',(pmA!=null&&pmB!=null?(pmB>pmA?'🔺':pmB<pmA?'🔻':''):''),'#6741d9');
     const area=document.getElementById('anArea');
     if(gran==='anual'){
       area.innerHTML=`<div class="grid g2">
@@ -907,10 +910,10 @@ function _betai(a,b,x){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(_gamm
 function pPearson(r,n){ if(r==null||n<3)return null; if(Math.abs(r)>=1)return 0; const df=n-2,t2=r*r*df/(1-r*r); return +_betai(df/2,0.5,df/(df+t2)).toFixed(3); }
 const ENV_CORR=['temp_media','temp_max','pm25','pm10','precip','dias_sem_chuva','disp_agua','vpd'];
 const stCo={scope:0,gran:'mensal',sig:0.10};
-const SIG_LABEL={0.05:'p ≤ 0,05 (confirmatória)',0.10:'p ≤ 0,10',0.15:'p ≤ 0,15 (exploratória)',1:'sem filtro de p'};
+const SIG_LABEL={0.05:'p ≤ 0,05 (exploratória)',0.10:'p ≤ 0,10',0.15:'p ≤ 0,15 (exploratória)',1:'sem filtro de p'};
 function renderCorrel(root){
   root.innerHTML=`
-  <div class="section-desc">Quantifica as <b>relações estatísticas</b> entre agravos e variáveis ambientais (correlação de Pearson, com p-valor). No modo <b>Sazonal mensal</b>, comparamos o padrão dos 12 meses (ex.: o pico de dengue acompanha o de chuva?); no modo <b>Anual</b>, comparamos as séries ano a ano. ⚠️ Com poucos pontos (n=12 meses ou n≈15 anos) o poder estatístico é baixo — trate como <b>triagem exploratória</b>, não confirmatória. <b>Correlação não prova causalidade.</b></div>
+  <div class="section-desc">Quantifica as <b>relações estatísticas</b> entre agravos e variáveis ambientais (correlação de Pearson, com p-valor). No modo <b>Sazonal mensal</b>, comparamos o padrão dos 12 meses (ex.: o pico de dengue acompanha o de chuva?); no modo <b>Anual</b>, comparamos as séries ano a ano. ⚠️ Com poucos pontos (n=12 meses ou n≈15 anos) o poder estatístico é baixo — trate como <b>triagem exploratória</b>, não confirmatória; são p-valores nominais, sem ajuste para comparações múltiplas. <b>Correlação não prova causalidade.</b></div>
   <div class="toolbar">
     <label class="muted">Escopo:</label><select id="coScope"><option value="0">Regional (agregado)</option></select>
     <label class="muted">Significância:</label><select id="coSig"></select>
@@ -1054,7 +1057,7 @@ function renderAmbiente(root){
   <div class="card" style="margin-bottom:18px"><div class="card-head"><div><h3 id="amExpTitle">🔎 Explorador de variável</h3>
     <div class="card-sub" id="amExpSub"></div></div></div><div id="amExplore" class="chart lg"></div></div>
   <div class="grid g2">
-    ${chartCard('🌫️ Qualidade do ar — PM2.5 e PM10','vs. padrões CONAMA 491/2018 e diretrizes OMS 2021','amAr','lg')}
+    ${chartCard('🌫️ Qualidade do ar — PM2.5 e PM10','série histórica vs. referências PI-2 (2025+) e OMS 2021; não comprova conformidade','amAr','lg')}
     ${chartCard('🌡️ Temperatura do ar','Média, máxima e mínima anuais','amTemp','lg')}
   </div>
   <div class="grid g2" style="margin-top:18px">
@@ -1113,7 +1116,7 @@ function renderAmbiente(root){
     CH.line('amAr',ya,[{name:'PM2.5',data:ya.map(a=>pm25[a]),color:'#e8590c'},{name:'PM10',data:ya.map(a=>pm10[a]??null),color:'#6741d9'}],{yname:'µg/m³'});
     const ai=echarts.getInstanceByDom(document.getElementById('amAr'));
     if(ai)ai.setOption({series:[{markLine:{silent:true,symbol:'none',data:[
-      {yAxis:ref.CONAMA_PM25,label:{formatter:'CONAMA PM2.5',color:'#c0142c',fontSize:10},lineStyle:{color:'#c0142c',type:'dashed'}},
+      {yAxis:ref.CONAMA_PM25,label:{formatter:'PI-2 PM2.5 (2025+)',color:'#c0142c',fontSize:10},lineStyle:{color:'#c0142c',type:'dashed'}},
       {yAxis:ref.OMS_PM25,label:{formatter:'OMS PM2.5',color:'#1b9e5a',fontSize:10},lineStyle:{color:'#1b9e5a',type:'dashed'}}]}},{}]});
     // temp
     const yt=yrsOf(tm);
@@ -1161,12 +1164,12 @@ function renderLegislacao(root){
     <h3>🌫️ Padrões de qualidade do ar (referência rápida)</h3>
     <div class="card-sub">Médias anuais — material particulado</div>
     <div class="scroll-x"><table class="data">
-      <thead><tr><th>Poluente</th><th>CONAMA 491/2018 (PI-1)</th><th>CONAMA 491/2018 (final)</th><th>OMS 2021</th></tr></thead>
+      <thead><tr><th>Poluente</th><th>CONAMA 506/2024 (PI-1 histórico)</th><th>CONAMA 506/2024 (PI-2 desde 2025)</th><th>OMS 2021 / PF (data a definir)</th></tr></thead>
       <tbody>
         <tr><td><b>PM2.5</b> (fino)</td><td class="num">20 µg/m³</td><td class="num">${ref.CONAMA_PM25} µg/m³</td><td class="num" style="color:#1b9e5a">${ref.OMS_PM25} µg/m³</td></tr>
         <tr><td><b>PM10</b> (inalável)</td><td class="num">40 µg/m³</td><td class="num">${ref.CONAMA_PM10} µg/m³</td><td class="num" style="color:#1b9e5a">${ref.OMS_PM10} µg/m³</td></tr>
       </tbody></table></div>
-    <div class="hint"><span class="i">ℹ️</span> O padrão final brasileiro equivale à diretriz da OMS de 2005; a diretriz da OMS de 2021 é de 2 a 4× mais restritiva, refletindo evidências de danos à saúde mesmo em concentrações baixas.</div>
+    <div class="hint"><span class="i">ℹ️</span> A Resolução CONAMA 506/2024 estabelece PI-2 desde 01/01/2025. O padrão final tem data de vigência a definir. Os dados ambientais deste painel terminam em 2024; comparar a média histórica com PI-2 ou OMS serve para contextualização, não certifica atendimento legal de uma estação ou município.</div>
   </div>
   <div class="grid g2">${D.meta.legislacao.map(l=>`
     <div class="law"><div class="l-head"><span class="l-sigla">${l.sigla}</span><span class="l-tema">${l.tema}</span></div>
@@ -1186,7 +1189,7 @@ function renderSobre(root){
       <p style="font-size:14px;color:#445a66;line-height:1.6">Plataforma de inteligência territorial que integra dados de <b>saúde</b> (internações e óbitos) e <b>ambiente</b> (clima, qualidade do ar e uso da terra) dos ${r.n_municipios} municípios da Regional de Saúde de Cáceres (MT). Destina-se a <b>gestores públicos</b>, <b>técnicos de saúde</b>, <b>cientistas</b> e à <b>comunidade</b>, apoiando decisões baseadas em evidência sobre onde e como atuar.</p></div>
     <div class="card"><h3>🗂️ Fontes de dados</h3><div class="card-sub">Origem e período</div>
       <table class="data"><tbody>
-        <tr><td><b>Internações</b> (mensal, por residência)</td><td>SIH/SUS (DATASUS)</td><td class="num">${r.ano_min}–${r.ano_max}</td></tr>
+        <tr><td><b>Internações</b> (mensal; unidade geográfica da extração a confirmar)</td><td>SIH/SUS (DATASUS)</td><td class="num">${r.ano_min}–${r.ano_max}</td></tr>
         <tr><td><b>Óbitos</b> (anual, por residência)</td><td>SIM/DO (DATASUS)</td><td class="num">${r.ano_min}–${r.ano_max_obito}</td></tr>
         <tr><td><b>Clima / atmosfera</b></td><td>MapBiomas · BR-DWGD</td><td class="num">${r.amb_ano_min}–${r.amb_ano_max}</td></tr>
         <tr><td><b>Uso da terra</b></td><td>MapBiomas Coleção 9</td><td class="num">${r.amb_ano_min}–${r.amb_ano_max}</td></tr>
@@ -1197,16 +1200,16 @@ function renderSobre(root){
     <div class="card-sub">Composto transparente, normalizado 0–100 entre os municípios da regional</div>
     <p style="font-size:14px;color:#445a66;line-height:1.6">Combina três eixos, cada um normalizado (mín–máx) entre os ${r.n_municipios} municípios:</p>
     <div class="grid g3" style="margin:14px 0">
-      <div class="reco"><div class="r-tag">Peso ${Math.round(W.carga*100)}%</div><div class="r-title">Carga de saúde</div><div class="r-text">Taxa média recente (2020–${r.ano_max}) de internações/óbitos por <b>100 mil habitantes</b>, somando todos os grupos.</div></div>
-      <div class="reco warn"><div class="r-tag">Peso ${Math.round(W.tend*100)}%</div><div class="r-title">Agravamento</div><div class="r-text">Proporção de grupos de doença com <b>tendência de alta</b> significativa (regressão sobre a série anual).</div></div>
+      <div class="reco"><div class="r-tag">Peso ${Math.round(W.carga*100)}%</div><div class="r-title">Carga de saúde</div><div class="r-text">Medida experimental média (2020–${r.ano_max}) por <b>100 mil habitantes</b>: SIH + SIM, somando grupos, inclusive categorias CID-10 sobrepostas. Não é incidência nem total único.</div></div>
+      <div class="reco warn"><div class="r-tag">Peso ${Math.round(W.tend*100)}%</div><div class="r-title">Agravamento</div><div class="r-text">Proporção de grupos com inclinação Theil-Sen positiva e Spearman rho > 0,3 (critério exploratório original, sem exigir p < 0,05).</div></div>
       <div class="reco crit"><div class="r-tag">Peso ${Math.round(W.amb*100)}%</div><div class="r-title">Pressão ambiental</div><div class="r-text">Combina PM2.5/PM10 vs. OMS, <b>aquecimento</b> (tendência de temperatura) e <b>perda florestal</b> (1985→${r.amb_ano_max}).</div></div>
     </div>
-    <div class="alert warn"><div class="a-ico">🏥</div><div class="a-body"><b>Cobertura dos dados de saúde:</b> as internações (SIH/SUS) são registradas no município do <b>hospital</b>. Apenas 6 municípios da regional possuem hospital com registros amplos (Cáceres, Mirassol d'Oeste, Araputanga, Jauru, Rio Branco e Salto do Céu). Os demais 7 municípios aparecem essencialmente com <b>óbitos por neoplasia</b> (SIM/DO, por residência), pois seus pacientes são internados nos polos regionais. Municípios com cobertura parcial são sinalizados com ⚠️ e seu índice reflete sobretudo a dimensão ambiental.</div></div>
-    <div class="alert info"><div class="a-ico">⚠️</div><div class="a-body"><b>Outras limitações:</b> o índice é uma ferramenta de triagem <b>comparativa</b> entre municípios, não um diagnóstico clínico ou epidemiológico definitivo. Os dados do SIH/SUS refletem internações (não incidência total). As correlações são <b>contemporâneas e anuais</b> — não estabelecem causalidade nem captam defasagens temporais. Recomenda-se combinar com vigilância local, dados de atenção primária e estudos dedicados.</div></div>
+    <div class="alert warn"><div class="a-ico">🏥</div><div class="a-body"><b>Cobertura e unidade geográfica:</b> o README e a versão anterior do painel divergiam entre município de residência e de internação. O LEIAME dos CSVs de 15/06/2026 não documenta essa opção do DATASUS. Os resultados são apresentados pelo município informado, sem afirmar residência/hospital. Confirme o recorte original, o tratamento de registros ausentes e os filtros antes de comparar taxas e alocar recursos.</div></div>
+    <div class="alert info"><div class="a-ico">⚠️</div><div class="a-body"><b>Outras limitações:</b> o índice é uma ferramenta de triagem <b>comparativa</b> entre municípios, não um diagnóstico clínico ou epidemiológico definitivo. Os dados do SIH/SUS refletem internações (não incidência total). As correlações usam séries anuais contemporâneas ou 12 médias climatológicas mensais (incluindo períodos diferentes de clima e saúde); não estabelecem causalidade, não captam defasagens temporais e os p-valores são exploratórios sem correção múltipla. Recomenda-se combinar com vigilância local, dados de atenção primária e estudos dedicados.</div></div>
   </div>
   <div class="card" style="margin-top:18px"><h3>📐 Métodos estatísticos</h3>
     <ul style="font-size:14px;color:#445a66;line-height:1.8;margin-left:18px">
-      <li><b>Correlação de Pearson e Spearman</b> entre séries anuais de saúde e variáveis ambientais (n = nº de anos com dados).</li>
+      <li><b>Correlação de Pearson</b> entre séries anuais de saúde e ambiente ou climatologias mensais; p-valores nominais exploratórios.</li>
       <li><b>Tendências</b> estimadas por regressão linear / Theil-Sen, com significância via Spearman (ano × valor).</li>
       <li><b>Taxas</b> por 100 mil habitantes usando população do Censo 2022 (denominador fixo).</li>
       <li><b>Climatologia mensal</b>: média histórica por mês para revelar sazonalidade.</li>

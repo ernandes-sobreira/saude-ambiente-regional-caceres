@@ -27,7 +27,7 @@ técnicos da saúde, cientistas e a comunidade.
 
 ## 📊 Dados
 
-- **Internações (SIH/SUS)** — DATASUS, **por município de residência**,
+- **Internações (SIH/SUS)** — DATASUS, **por município informado na planilha (residência/atendimento a confirmar na consulta SIH de origem)**,
   **mensal**, 2010–2025 (dados até abr/2026 usados na climatologia), 14 grupos
   de agravos (CID-10). Cobertura completa dos 14 municípios.
 - **Óbitos (SIM/DO)** — DATASUS, por residência, **anual**, 2010–2024,
@@ -68,7 +68,7 @@ Site **estático**, sem backend — roda direto no navegador e em GitHub Pages.
 │   │   ├── echarts.min.js     # biblioteca de gráficos (vendorizada, offline)
 │   │   ├── charts.js          # fábrica de gráficos (tema unificado)
 │   │   ├── recommendations.js # motor de apoio à decisão (alertas/ações)
-│   │   └── app.js             # roteador + 9 views
+│   │   └── app.js             # roteador + 10 views
 │   └── data/dados.js          # dados pré-processados (window.DADOS)
 ├── data/raw/                  # CSVs brutos (saúde + ambiente)
 └── etl/
@@ -101,7 +101,7 @@ npm test
 
 ## 📜 Marcos legais de referência
 
-CONAMA 491/2018 (qualidade do ar) · Diretrizes OMS 2021 · Código Florestal
+CONAMA 506/2024 (qualidade do ar, PI-2 a partir de 2025; comparação histórica) · Diretrizes OMS 2021 · Código Florestal
 (Lei 12.651/2012) · SNUC (Lei 9.985/2000) · PNMC (Lei 12.187/2009) · Marco do
 Saneamento (Lei 11.445/2007) · Portaria GM/MS 888/2021 (potabilidade da água).
 
@@ -114,3 +114,15 @@ campo.
 
 ---
 *Dados de domínio público. Plenamente reprodutível via `etl/build_data.py`.*
+
+
+## Revisão de interpretação (27/12/2026)
+
+- Versão de revisão: preserva integralmente os CSVs, `assets/data/dados.js`, coeficientes e índice original. Nenhum dado observado ou resultado foi recalculado.
+- As somas originais por grupos CID-10 possuem sobreposições: J00–J99 inclui J45–J46, J40–J44 e J12–J18; V01–Y98 inclui X20–X29. O índice ainda combina SIH e SIM. Não tratar a soma de 78.400 como internações ou pessoas únicas. O índice permanece experimental até validação do novo critério com o pesquisador.
+- O LEIAME de 15/06/2026 não especifica residência versus município de internação; as versões anteriores divergiam. Verificar filtros de extração. O arquivo `dengue.csv` abrange A90–A99 e precisa conferência de recorte antes de inferências por doença; `malaria.csv` agrega B50–B64. Não foi feita reclassificação.
+- A opção p ≤ 0,05 é exploratória: as múltiplas correlações usam p-valores nominais.
+- O novo script `assets/js/referencias-2026.js` atualiza somente o metadado de apresentação legal (sem modificar o arquivo de resultados gerado nem o índice, cuja pressão ambiental usa referências OMS). PI-2 desde 01/01/2025: PM2.5 = 17, PM10 = 35 µg/m³ (médias anuais); os dados ambientais terminam em 2024. Comparação histórica não é verificação formal de conformidade. Fonte oficial: https://www.gov.br/mma/pt-br/assuntos/meio-ambiente-urbano-recursos-hidricos-qualidade-ambiental/qualidade-do-ar/padroes-de-qualidade-do-ar/padroes-de-qualidade-do-ar e Resolução CONAMA nº 506/2024, art. 4 e Anexo I.
+- Teste funcional da versão publicada original em 27/12/2026: 10/10 abas; 14/14 perfis; comparação por municípios, anos e meses; filtros da correlação em Cáceres. A revisão requer novo teste antes de ser mesclada ao main.
+
+- No modo mensal, os controles da aba Saúde não permitem selecionar SIM (óbitos são anuais); heatmap permanece identificado explicitamente como SIH. A comparação anual de PM2.5 não exibe seta de tendência quando falta um dos valores (ex.: 2025).

@@ -19,7 +19,7 @@ window.echarts=global.echarts={
 // Concatena todos os scripts num único eval para reproduzir o escopo global
 // compartilhado entre <script> tags do navegador (top-level const/let visíveis).
 const bundle=[
-  'assets/data/dados.js','assets/js/charts.js',
+  'assets/data/dados.js','assets/js/referencias-2026.js','assets/js/charts.js',
   'assets/js/recommendations.js','assets/js/app.js'
 ].map(f=>fs.readFileSync(f,'utf8')).join('\n;\n');
 try{ window.eval(bundle); }catch(e){ errors.push('BUNDLE: '+e.stack); }
@@ -49,4 +49,4 @@ try{
 
 const all=[...errors,...handlerErrors];
 if(all.length){ console.log('❌ ERROS ('+all.length+'):'); [...new Set(all)].slice(0,25).forEach(e=>console.log(' -',e)); process.exit(1);}
-else console.log('✅ Smoke test OK — todas as 9 views, seletores, pills e 14 municípios sem erros de runtime.');
+else console.log('✅ Smoke test OK — todas as 10 views, seletores, pills e 14 municípios sem erros de runtime.');

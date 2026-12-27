@@ -49,9 +49,9 @@ const RECO = (() => {
     const oms = tipo==='pm25'?REF.OMS_PM25:REF.OMS_PM10;
     let nivel, classe;
     if(valor<=oms){ nivel='Dentro da diretriz da OMS'; classe='ok'; }
-    else if(valor<=conama){ nivel='Atende CONAMA, acima da OMS'; classe='info'; }
-    else if(valor<=conama*2){ nivel='Acima do padrão CONAMA'; classe='warn'; }
-    else { nivel='Muito acima do padrão (crítico)'; classe='crit'; }
+    else if(valor<=conama){ nivel='Abaixo do PI-2 (2025+), acima da OMS'; classe='info'; }
+    else if(valor<=conama*2){ nivel='Acima da referência PI-2 (2025+)'; classe='warn'; }
+    else { nivel='Muito acima da referência PI-2 (triagem)'; classe='crit'; }
     return {valor, conama, oms, nivel, classe, razaoOMS:(valor/oms)};
   }
 
@@ -77,9 +77,9 @@ const RECO = (() => {
 
     // prioridade geral
     if(pri.categoria==='Crítica')
-      A.push({t:'crit',ico:'🚨',html:`<b>Prioridade Crítica</b> (índice ${pri.score}/100). Município com maior necessidade de intervenção integrada saúde-ambiente da regional.`});
+      A.push({t:'crit',ico:'🚨',html:`<b>Prioridade Crítica</b> (índice ${pri.score}/100). Classificação exploratória do índice; confirme a situação com a vigilância local e revise as sobreposições antes de priorizar recursos.`});
     else if(pri.categoria==='Alta')
-      A.push({t:'warn',ico:'⚠️',html:`<b>Prioridade Alta</b> (índice ${pri.score}/100). Requer atenção prioritária e monitoramento reforçado.`});
+      A.push({t:'warn',ico:'⚠️',html:`<b>Prioridade Alta</b> (índice ${pri.score}/100). Sinal exploratório para revisão local e monitoramento.`});
 
     // qualidade do ar
     const pm25=ultimo('pm25'), pm10=ultimo('pm10');
@@ -87,7 +87,7 @@ const RECO = (() => {
     if(s25 && (s25.classe==='warn'||s25.classe==='crit'))
       A.push({t:s25.classe,ico:'🌫️',html:`<b>PM2.5 em ${fmt(pm25)} µg/m³</b> — ${s25.nivel}. ${(s25.razaoOMS).toFixed(1)}× a diretriz da OMS (${REF.OMS_PM25} µg/m³). Risco respiratório e cardiovascular elevado.`});
     else if(s25 && s25.classe==='info')
-      A.push({t:'info',ico:'🌫️',html:`<b>PM2.5 em ${fmt(pm25)} µg/m³</b> — atende ao padrão CONAMA, porém acima da diretriz da OMS (${REF.OMS_PM25} µg/m³).`});
+      A.push({t:'info',ico:'🌫️',html:`<b>PM2.5 em ${fmt(pm25)} µg/m³</b> — valor histórico abaixo da referência PI-2 de 2025+, porém acima da diretriz da OMS (${REF.OMS_PM25} µg/m³).`});
 
     // tendência de aquecimento
     const td=amb['temp_media']||{}; const tt=tendencia(td);
@@ -127,7 +127,7 @@ const RECO = (() => {
       R.push({nivel:s25&&(s25.classe==='crit'||s25.classe==='warn')?'crit':'warn',
         tag:'Qualidade do Ar',
         title:'Vigilância e controle da poluição atmosférica e queimadas',
-        text:`Implantar/intensificar monitoramento de material particulado (PM2.5/PM10) e plano de prevenção a queimadas (período seco). Articular Saúde + Meio Ambiente + Bombeiros. Emitir alertas à população sensível (crianças, idosos, cardiopatas, pneumopatas). Referência: <b>Resolução CONAMA 491/2018</b> (PM2.5 ≤ ${REF.CONAMA_PM25} µg/m³) e <b>Diretrizes OMS 2021</b> (≤ ${REF.OMS_PM25} µg/m³).`});
+        text:`Implantar/intensificar monitoramento de material particulado (PM2.5/PM10) e plano de prevenção a queimadas (período seco). Articular Saúde + Meio Ambiente + Bombeiros. Emitir alertas à população sensível (crianças, idosos, cardiopatas, pneumopatas). Referência: <b>Resolução CONAMA 506/2024, PI-2 desde 2025</b> (PM2.5 ≤ ${REF.CONAMA_PM25} µg/m³) e <b>Diretrizes OMS 2021</b> (≤ ${REF.OMS_PM25} µg/m³).`});
     }
     // Vetoriais / dengue
     const vet = top.find(t=>['DENGUE','LEISHMANIOSE_MALARIA','ANIMAIS_PECONHENTOS'].includes(t.grupo));
@@ -181,7 +181,7 @@ const RECO = (() => {
     const nome=NOMES[cod];
     const lista=top.map(t=>t.label).join(', ');
     return `${nome} apresenta índice de prioridade <b>${pri.score}/100 (${pri.categoria})</b>. `+
-      `As principais cargas de internação recentes são: <b>${lista}</b>. `+
+      `Os maiores totais de grupos SIH + SIM recentes são: <b>${lista}</b>. `+
       (pri.pm25!=null?`Qualidade do ar (PM2.5) mais recente: <b>${fmt(pri.pm25)} µg/m³</b>. `:'')+
       `${pri.agravamento>0?`Cerca de <b>${pri.agravamento}%</b> dos agravos monitorados mostram tendência de alta.`:''}`;
   }
