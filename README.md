@@ -126,3 +126,9 @@ campo.
 - Teste funcional da versão publicada original em 27/12/2026: 10/10 abas; 14/14 perfis; comparação por municípios, anos e meses; filtros da correlação em Cáceres. A revisão requer novo teste antes de ser mesclada ao main.
 
 - No modo mensal, os controles da aba Saúde não permitem selecionar SIM (óbitos são anuais); heatmap permanece identificado explicitamente como SIH. A comparação anual de PM2.5 não exibe seta de tendência quando falta um dos valores (ex.: 2025).
+
+### Cobertura anual SIH/SIM — revisão adicional
+
+- O SIM termina em 2024 e o SIH em 2025; os zeros auxiliares no objeto combinado não são óbitos observados. Os gráficos SIM consultam `obitos_anual` diretamente; o SIH preserva os anos efetivamente presentes em `saude_mensal`. A ausência é apresentada como lacuna, não como zero.
+- As séries e comparações mistas usam a janela comum definida pelo metadado de cobertura (2010–2024) e somam somente registros disponíveis; alguns grupos existem apenas no SIH. O perfil municipal mantém a série SIH em 2025 e a série SIM termina em 2024 (lacuna em 2025). Comparação mensal é SIH, não SIM.
+- Regressão para Cáceres, grupo cardiovascular: SIM 181 em 2023, 176 em 2024, sem dado em 2025; SIH 398 em 2025 permanece. Nenhum dado de entrada, estimativa do índice original, correlação pré-calculada ou ranking original foi recalculado.

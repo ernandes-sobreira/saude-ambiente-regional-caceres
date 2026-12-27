@@ -33,8 +33,7 @@ const TITLES = {
 
 /* ---------- séries util ---------- */
 function serieSaudeAnual(cod,grupo,sis){ // sis: 'sih'|'sim'|undefined(=total)
-  const d=(D.saude_anual[cod]||{})[grupo]||{};
-  return ANOS_SAUDE.map(a=>{const v=d[a]; if(!v) return 0; return sis?(v[sis]||0):((v.sih||0)+(v.sim||0));});
+  return ANOS_SAUDE.map(a=>SAUDE_COBERTURA.valor(cod,grupo,a,sis));
 }
 function ambSerie(cod,vid,anos){
   const d=(D.amb_anual[cod]||{})[vid]||{};
@@ -50,14 +49,8 @@ function grupoOptions(sel,val){ Object.keys(G).forEach(g=>{const o=document.crea
 // scope: cod (>0) ou 0 = regional (soma de todos). grupo:'' = todos. sis:'sih'|'sim'|'' (ambos)
 function codsDoEscopo(scope){ return scope? [scope] : D.meta.municipios.map(m=>m.cod); }
 function gruposDoFiltro(grupo){ return grupo? [grupo] : Object.keys(G); }
-function valSis(v,sis){ if(!v) return 0; return sis==='sih'?(v.sih||0):sis==='sim'?(v.sim||0):((v.sih||0)+(v.sim||0)); }
-function saudeAnualEscopo(scope,grupo,sis){ // -> {ano:val}
-  const out={};
-  for(const cod of codsDoEscopo(scope)) for(const g of gruposDoFiltro(grupo)){
-    const d=(D.saude_anual[cod]||{})[g]||{};
-    for(const a in d) out[a]=(out[a]||0)+valSis(d[a],sis);
-  }
-  return out;
+function saudeAnualEscopo(scope,grupo,sis){ // -> {ano:val}; sem imputar anos ausentes
+  return SAUDE_COBERTURA.agregar(codsDoEscopo(scope),gruposDoFiltro(grupo),sis);
 }
 function saudeMensalClimEscopo(scope,grupo){ // -> [12] média mensal somada no escopo
   const arr=Array(12).fill(0);
@@ -76,7 +69,8 @@ function saudeHeatAnoMes(scope,grupo){ // -> grid {'ano-mes':val}
 }
 function totalEscopoGrupo(scope,grupo,sis,anos){ // soma em anos (array) ou todos
   const s=saudeAnualEscopo(scope,grupo,sis);
-  return Object.keys(s).filter(a=>!anos||anos.includes(+a)).reduce((t,a)=>t+s[a],0);
+  const chaves=Object.keys(s).filter(a=>!anos||anos.includes(+a));
+  return chaves.length?chaves.reduce((t,a)=>t+s[a],0):null;
 }
 function popEscopo(scope){ return scope? D.meta.pop[scope] : D.resumo.pop_total; }
 function nomeEscopo(scope){ return scope? NOMES[scope] : 'Regional (14 municípios)'; }
@@ -198,7 +192,7 @@ function renderOverview(root){
 
   <div class="grid g2" style="margin-top:18px">
     ${chartCard('📈 Evolução climática regional','Temperatura média e precipitação ('+r.amb_ano_min+'–'+r.amb_ano_max+')','chClimaReg','')}
-    ${chartCard('🦟 Evolução dos principais agravos','Séries anuais regionais ('+r.ano_min+'–'+r.ano_max+')','chSaudeReg','')}
+    ${chartCard('🦟 Evolução dos principais agravos','SIH + SIM disponível por grupo · janela comum '+SAUDE_COBERTURA.periodo('')+' · lacunas sem dado','chSaudeReg','')}
   </div>
 
   <div class="footnote">⚠️ <b>Leitura para gestores:</b> o índice de prioridade é uma ferramenta experimental de triagem comparativa, não um diagnóstico clínico. O agregado SIH soma grupos de CID-10 que se sobrepõem (por exemplo, respiratórios J00–J99 e seus subgrupos), e o índice combina internações e óbitos. Os valores não representam pessoas nem internações únicas e não devem ser usados isoladamente para alocar recursos. A unidade geográfica da extração SIH (residência ou internação) precisa de confirmação.</div>
@@ -244,9 +238,12 @@ function renderOverview(root){
 
   // saúde regional top 4
   const top4=D.ranking_doencas.slice(0,4);
-  CH.line('chSaudeReg', ANOS_SAUDE, top4.map(d=>({
-    name:d.label.length>22?d.label.slice(0,20)+'…':d.label,
-    data:ANOS_SAUDE.map(a=>(D.reg_saude[d.grupo]||{})[a]||0), color:d.cor})), {});
+  const anosComuns=SAUDE_COBERTURA.anos('');
+  CH.line('chSaudeReg', anosComuns, top4.map(d=>{
+    const serie=saudeAnualEscopo(0,d.grupo,'');
+    return {name:d.label.length>22?d.label.slice(0,20)+'…':d.label,
+      data:anosComuns.map(a=>serie[a]??null), color:d.cor};
+  }), {});
 }
 
 /* ================================================================
@@ -401,24 +398,26 @@ function renderSaude(root){
     const totSih=totalEscopoGrupo(sc,gp,'sih'), totSim=totalEscopoGrupo(sc,gp,'sim');
     const totSel=totalEscopoGrupo(sc,gp,sis);
     const recente=totalEscopoGrupo(sc,gp,sis,[2020,2021,2022,2023,2024]);
-    const taxa=recente/popEscopo(sc)*100000/5; // média anual recente por 100k
+    const taxa=recente==null?null:recente/popEscopo(sc)*100000/5; // média anual recente por 100k
     // principal agravo do escopo
-    let topG=null,topV=-1; for(const g in G){const v=totalEscopoGrupo(sc,g,sis,[2020,2021,2022,2023,2024]); if(v>topV){topV=v;topG=g;}}
+    let topG=null,topV=-1; for(const g in G){const v=totalEscopoGrupo(sc,g,sis,[2020,2021,2022,2023,2024]); if(v!=null&&v>topV){topV=v;topG=g;}}
     document.getElementById('sdKpis').innerHTML=
       kpi(gp?'Registros SIH no grupo':'Soma dos grupos SIH',f0(totSih),'',`${D.resumo.ano_min}–${D.resumo.ano_max} · ${nomeEscopo(sc)}`,'🏥','#1c6dd0')+
       kpi(gp?'Registros SIM no grupo':'Soma dos grupos SIM',f0(totSim),'',`${D.resumo.ano_min}–${D.resumo.ano_max_obito}`,'🕯️','#6741d9')+
       kpi(gp?'Taxa anual do grupo':'Taxa composta (não única)',f0(taxa),'/100k hab','média 2020–2024','📊','#0e7c7b')+
-      kpi('Principal agravo',G[topG]?G[topG].label.split(' ')[0]:'—','',`${f0(topV)} casos recentes`,'📈','#d6336c');
+      kpi('Principal agravo',G[topG]?G[topG].label.split(' ')[0]:'—','',`${topG?f0(topV)+' registros recentes':'Sem registros no período'}`,'📈','#d6336c');
     // série temporal
-    const tagEl=document.getElementById('sdSerieTag'); tagEl.textContent=(gran==='anual'?'anual':'climatologia mensal SIH (SIM somente anual)')+(prop?' · /100k hab':'');
+    const anosVis=SAUDE_COBERTURA.anos(sis);
+    const fontesVis=sis==='sih'?'SIH':sis==='sim'?'SIM':'SIH + SIM disponível (janela comum)';
+    const tagEl=document.getElementById('sdSerieTag'); tagEl.textContent=(gran==='anual'?fontesVis+' · '+SAUDE_COBERTURA.periodo(sis)+' · lacuna = sem dado':'climatologia mensal SIH (SIM somente anual)')+(prop?' · /100k hab':'');
     const pref=popEscopo(sc);
     const ie=echarts.getInstanceByDom(document.getElementById('sdSerie')); if(ie)ie.dispose();
     if(gran==='anual'){
       if(gp){ const s=saudeAnualEscopo(sc,gp,sis);
-        CH.line('sdSerie',ANOS_SAUDE,[{name:G[gp].label,data:ANOS_SAUDE.map(a=>scl(s[a]||0,pref)),color:G[gp].cor,area:true}],{legend:false,yname:uni});
+        CH.line('sdSerie',anosVis,[{name:G[gp].label,data:anosVis.map(a=>scl(s[a]??null,pref)),color:G[gp].cor,area:true}],{legend:false,yname:uni});
       } else { // todos: top 5 agravos
         const tops=Object.keys(G).map(g=>({g,t:totalEscopoGrupo(sc,g,sis)})).sort((a,b)=>b.t-a.t).slice(0,5);
-        CH.line('sdSerie',ANOS_SAUDE,tops.map(o=>({name:G[o.g].label,color:G[o.g].cor,data:(()=>{const s=saudeAnualEscopo(sc,o.g,sis);return ANOS_SAUDE.map(a=>scl(s[a]||0,pref));})()})),{yname:uni});
+        CH.line('sdSerie',anosVis,tops.map(o=>({name:G[o.g].label,color:G[o.g].cor,data:(()=>{const s=saudeAnualEscopo(sc,o.g,sis);return anosVis.map(a=>scl(s[a]??null,pref));})()})),{yname:uni});
       }
     } else { // mensal: climatologia
       if(gp){ CH.bar('sdSerie',MESES,[{name:G[gp].label,data:saudeMensalClimEscopo(sc,gp).map(v=>scl(v,pref)),color:G[gp].cor}],{legend:false,label:true,labelFmt:p=>fmtv(p.value),yname:uni});
@@ -450,7 +449,7 @@ function renderSaude(root){
     const anosOb=[]; for(let a=D.resumo.ano_min;a<=D.resumo.ano_max_obito;a++)anosOb.push(a);
     const obi=echarts.getInstanceByDom(document.getElementById('sdObito')); if(obi)obi.dispose();
     CH.bar('sdObito',anosOb.map(String),obCats.map((oc,i)=>({name:D.meta.obito_grupos[oc],color:CH.PAL[i%12],
-      data:anosOb.map(a=>scl(obitosAnualEscopo(sc,oc)[a]||0,popEscopo(sc)))})),{stack:true,yname:uni});
+      data:anosOb.map(a=>scl(obitosAnualEscopo(sc,oc)[a]??null,popEscopo(sc)))})),{stack:true,yname:uni});
     // tabela
     buildSaudeTbl(sc,sis,metr);
   }
@@ -467,7 +466,7 @@ function buildSaudeTbl(sc,sis,metr){
   rows.sort((a,b)=>{const va=kf[sdSort.k](a),vb=kf[sdSort.k](b);return typeof va==='string'?(sdSort.asc?va.localeCompare(vb):vb.localeCompare(va)):(sdSort.asc?va-vb:vb-va);});
   const t=document.getElementById('sdTbl'); if(!t)return;
   const u=prop?' /100k':'';
-  const H=[['label','Agravo'],['total','Total '+D.resumo.ano_min+'–'+D.resumo.ano_max+u],['recente','Recente (2020+)'+u],['tend','Tendência']];
+  const H=[['label','Agravo'],['total','Total '+SAUDE_COBERTURA.periodo(sis)+u],['recente','Recente (2020–2024)'+u],['tend','Tendência']];
   const fnum=v=>prop?fmt(v):f0(v);
   t.innerHTML=`<thead><tr>${H.map(h=>`<th data-k="${h[0]}">${h[1]}</th>`).join('')}</tr></thead><tbody>${
     rows.map(r=>`<tr><td><span class="dot" style="background:${r.cor};margin-right:7px"></span><b>${r.label}</b> <span class="tag-cat">${r.cat}</span></td>
@@ -517,7 +516,7 @@ function renderMunicipio(root){
   </div>
 
   <div class="grid g2" style="margin-top:18px">
-    ${chartCard('📈 Evolução dos agravos','Séries anuais ('+D.resumo.ano_min+'–'+D.resumo.ano_max+')','chMuniSaude','',
+    ${chartCard('📈 Evolução dos agravos','SIH '+SAUDE_COBERTURA.periodo('sih')+' · SIM '+SAUDE_COBERTURA.periodo('sim')+' · lacuna = sem dado','chMuniSaude','',
       `<select id="selMuniDis"></select>`)}
     ${chartCard('🌡️ Clima local','Temperatura e precipitação ('+D.resumo.amb_ano_min+'–'+D.resumo.amb_ano_max+')','chMuniClima','')}
   </div>
@@ -553,7 +552,7 @@ function renderMunicipio(root){
     const g=sel.value; if(!g||!G[g]) return;
     const sih=serieSaudeAnual(cod,g,'sih'), sim=serieSaudeAnual(cod,g,'sim');
     const series=[{name:'Internações (SIH)',data:sih,color:G[g].cor,area:true}];
-    if(sim.some(v=>v>0)) series.push({name:'Óbitos (SIM)',data:sim,color:'#c0142c'});
+    if(sim.some(v=>v!=null)) series.push({name:'Óbitos (SIM)',data:sim,color:'#c0142c'});
     const inst=echarts.getInstanceByDom(document.getElementById('chMuniSaude'));
     if(inst) inst.dispose();
     CH.line('chMuniSaude',ANOS_SAUDE,series,{});
@@ -629,14 +628,14 @@ function renderComparar(root){
 // card de confronto A vs B
 function vsHead(nomeA,valA,nomeB,valB,unit,fmtf){
   const fa=fmtf?fmtf(valA):f0(valA), fb=fmtf?fmtf(valB):f0(valB);
-  const aWin=(valA||0)>=(valB||0);
+  const aWin=valA!=null&&valB!=null&&valA>=valB;
   const delta=(valA!=null&&valB!=null&&valB!==0)?((valA-valB)/Math.abs(valB)*100):null;
   return `<div class="card"><div style="display:flex;align-items:stretch;gap:0">
     <div style="flex:1;text-align:center;padding:8px;border-radius:10px;background:${aWin?'#0e7c7b11':'transparent'}">
       <div class="kpi-label" style="justify-content:center">${nomeA}</div>
       <div class="kpi-value" style="color:#0e7c7b">${fa}<small> ${unit||''}</small></div></div>
     <div style="display:grid;place-items:center;padding:0 14px;font-weight:800;color:#7b8f9a">VS</div>
-    <div style="flex:1;text-align:center;padding:8px;border-radius:10px;background:${!aWin?'#e8590c11':'transparent'}">
+    <div style="flex:1;text-align:center;padding:8px;border-radius:10px;background:${valA!=null&&valB!=null&&!aWin?'#e8590c11':'transparent'}">
       <div class="kpi-label" style="justify-content:center">${nomeB}</div>
       <div class="kpi-value" style="color:#e8590c">${fb}<small> ${unit||''}</small></div></div>
   </div>${delta!=null?`<div style="text-align:center;margin-top:8px;font-size:12.5px;color:#445a66">${nomeA} é <b>${delta>=0?'+'+delta.toFixed(0):delta.toFixed(0)}%</b> em relação a ${nomeB}</div>`:''}</div>`;
@@ -670,28 +669,30 @@ function cmpMunis(body){
   function draw(){
     if(!document.getElementById('cmVs'))return;
     const {a,b,grupo,gran,met}=stM; const taxa=met==='taxa';
-    const totA=totalEscopoGrupo(a,grupo,''), totB=totalEscopoGrupo(b,grupo,'');
-    const vA=taxa?totA/D.meta.pop[a]*100000:totA, vB=taxa?totB/D.meta.pop[b]*100000:totB;
+    const sis=gran==='mensal'?'sih':'';
+    const totA=totalEscopoGrupo(a,grupo,sis), totB=totalEscopoGrupo(b,grupo,sis);
+    const vA=taxa&&totA!=null?totA/D.meta.pop[a]*100000:totA, vB=taxa&&totB!=null?totB/D.meta.pop[b]*100000:totB;
     document.getElementById('cmVs').innerHTML=vsHead(NOMES[a],vA,NOMES[b],vB,taxa?'/100k':'casos',taxa?(x=>f0(x)):null)
-      .replace('<div class="card">','<div class="card"><div class="card-sub" style="margin-bottom:10px">'+G[grupo].label+' · '+(taxa?'taxa por 100 mil hab. (período)':'casos totais no período')+'</div>');
+      .replace('<div class="card">','<div class="card"><div class="card-sub" style="margin-bottom:10px">'+G[grupo].label+' · '+(taxa?'taxa por 100 mil hab.':'soma registros disponíveis')+' · '+(sis==='sih'?'SIH':'SIH + SIM disponível (janela comum)')+' '+SAUDE_COBERTURA.periodo(sis)+'</div>');
     // séries
     const il=echarts.getInstanceByDom(document.getElementById('cmLines')); if(il)il.dispose();
-    if(gran==='anual'){ const sa=saudeAnualEscopo(a,grupo,''),sb=saudeAnualEscopo(b,grupo,'');
-      CH.line('cmLines',ANOS_SAUDE,[{name:NOMES[a],color:'#0e7c7b',data:ANOS_SAUDE.map(y=>sa[y]||0)},{name:NOMES[b],color:'#e8590c',data:ANOS_SAUDE.map(y=>sb[y]||0)}],{});
+    if(gran==='anual'){ const sa=saudeAnualEscopo(a,grupo,sis),sb=saudeAnualEscopo(b,grupo,sis),anos=SAUDE_COBERTURA.anos(sis);
+      CH.line('cmLines',anos,[{name:NOMES[a],color:'#0e7c7b',data:anos.map(y=>sa[y]??null)},{name:NOMES[b],color:'#e8590c',data:anos.map(y=>sb[y]??null)}],{});
     } else { CH.line('cmLines',MESES,[{name:NOMES[a],color:'#0e7c7b',data:saudeMensalClimEscopo(a,grupo)},{name:NOMES[b],color:'#e8590c',data:saudeMensalClimEscopo(b,grupo)}],{}); }
     // radar
     const ir=echarts.getInstanceByDom(document.getElementById('cmRadar')); if(ir)ir.dispose();
     const keyG=['RESPIRATORIO','DENGUE','CARDIOVASCULAR','DIARREICAS_GASTROENTERITES','PNEUMONIA','RENAL_URINARIO'];
-    const maxByG={}; keyG.forEach(k=>{maxByG[k]=Math.max(totalEscopoGrupo(a,k,'')/D.meta.pop[a]*100000,totalEscopoGrupo(b,k,'')/D.meta.pop[b]*100000,1);});
+    const rate=(cod,k)=>{const n=totalEscopoGrupo(cod,k,sis);return n==null?null:+(n/D.meta.pop[cod]*100000).toFixed(1);};
+    const maxByG={}; keyG.forEach(k=>{maxByG[k]=Math.max(rate(a,k)??0,rate(b,k)??0,1);});
     CH.radar('cmRadar',keyG.map(k=>({name:G[k].label.split(' ')[0],max:+maxByG[k].toFixed(0)})),
-      [{name:NOMES[a],value:keyG.map(k=>+(totalEscopoGrupo(a,k,'')/D.meta.pop[a]*100000).toFixed(1))},
-       {name:NOMES[b],value:keyG.map(k=>+(totalEscopoGrupo(b,k,'')/D.meta.pop[b]*100000).toFixed(1))}]);
+      [{name:NOMES[a],value:keyG.map(k=>rate(a,k))},
+       {name:NOMES[b],value:keyG.map(k=>rate(b,k))}]);
     // bars todos agravos
     const ib=echarts.getInstanceByDom(document.getElementById('cmBars')); if(ib)ib.dispose();
     const gs=D.ranking_doencas.map(d=>d.grupo);
     CH.bar('cmBars',gs.map(k=>G[k].label),[
-      {name:NOMES[a],color:'#0e7c7b',data:gs.map(k=>{const t=totalEscopoGrupo(a,k,'');return taxa?+(t/D.meta.pop[a]*100000).toFixed(1):t;})},
-      {name:NOMES[b],color:'#e8590c',data:gs.map(k=>{const t=totalEscopoGrupo(b,k,'');return taxa?+(t/D.meta.pop[b]*100000).toFixed(1):t;})}],{rotate:40});
+      {name:NOMES[a],color:'#0e7c7b',data:gs.map(k=>{const t=totalEscopoGrupo(a,k,sis);return taxa&&t!=null?+(t/D.meta.pop[a]*100000).toFixed(1):t;})},
+      {name:NOMES[b],color:'#e8590c',data:gs.map(k=>{const t=totalEscopoGrupo(b,k,sis);return taxa&&t!=null?+(t/D.meta.pop[b]*100000).toFixed(1):t;})}],{rotate:40});
   }
   draw();
 }
@@ -699,7 +700,7 @@ function cmpMunis(body){
 /* ---- Ano A vs Ano B ---- */
 const stA={a:0,b:0,scope:0,gran:'anual',grupo:''};
 function cmpAnos(body){
-  if(!stA.a){stA.a=ANOS_SAUDE[0];stA.b=ANOS_SAUDE[ANOS_SAUDE.length-1];}
+  if(!stA.a){const anos=SAUDE_COBERTURA.anos('');stA.a=anos[0];stA.b=anos[anos.length-1];}
   stA.grupo=stA.grupo||D.ranking_doencas[0].grupo;
   body.innerHTML=`
   <div class="toolbar">
@@ -712,41 +713,50 @@ function cmpAnos(body){
   <div class="grid g4" id="anKpis" style="margin-bottom:18px"></div>
   <div id="anArea"></div>`;
   const aA=document.getElementById('anA'),aB=document.getElementById('anB'),sc=document.getElementById('anScope');
-  ANOS_SAUDE.forEach(y=>{aA.add(new Option(y,y));aB.add(new Option(y,y));}); aA.value=stA.a; aB.value=stA.b;
+  function preencherAnos(){
+    const anos=SAUDE_COBERTURA.anos(stA.gran==='mensal'?'sih':'');
+    if(!anos.includes(stA.a))stA.a=anos[anos.length-1];
+    if(!anos.includes(stA.b))stA.b=anos[anos.length-1];
+    aA.innerHTML='';aB.innerHTML='';
+    anos.forEach(y=>{aA.add(new Option(y,y));aB.add(new Option(y,y));});aA.value=stA.a;aB.value=stA.b;
+  }
+  preencherAnos();
   muniOptions(sc,true,stA.scope);
   aA.onchange=()=>{stA.a=+aA.value;draw();}; aB.onchange=()=>{stA.b=+aB.value;draw();}; sc.onchange=()=>{stA.scope=+sc.value;draw();};
-  bindPills('anGran',v=>{stA.gran=v;draw();});
-  const totAnoG=(scope,grupo,ano)=>{const s=saudeAnualEscopo(scope,grupo,'');return s[ano]||0;};
+  bindPills('anGran',v=>{stA.gran=v;preencherAnos();draw();});
+  const totAnoG=(scope,grupo,ano,sis)=>{const s=saudeAnualEscopo(scope,grupo,sis);return s[ano]??null;};
   const mesAnoG=(scope,grupo,ano)=>{const arr=Array(12).fill(0);
     for(const cod of codsDoEscopo(scope)){(((D.saude_mensal[cod]||{})[grupo])||[]).forEach(([y,mo,v])=>{if(y===ano)arr[mo-1]+=v;});}return arr;};
   function draw(){
     if(!document.getElementById('anKpis'))return;
     const {a:yA,b:yB,scope,gran,grupo}=stA;
-    const grupos=D.ranking_doencas.filter(d=>d.recente>0||totAnoG(scope,d.grupo,yA)+totAnoG(scope,d.grupo,yB)>0);
-    const totA=grupos.reduce((t,d)=>t+totAnoG(scope,d.grupo,yA),0), totB=grupos.reduce((t,d)=>t+totAnoG(scope,d.grupo,yB),0);
+    const sis=gran==='mensal'?'sih':'';
+    const grupos=D.ranking_doencas.filter(d=>d.recente>0||totAnoG(scope,d.grupo,yA,sis)!=null||totAnoG(scope,d.grupo,yB,sis)!=null);
+    const somaDisponivel=vals=>vals.some(v=>v!=null)?vals.reduce((acc,v)=>acc+(v??0),0):null;
+    const totA=somaDisponivel(grupos.map(d=>totAnoG(scope,d.grupo,yA,sis))), totB=somaDisponivel(grupos.map(d=>totAnoG(scope,d.grupo,yB,sis)));
     const tA=ambAnualEscopo(scope,'temp_media')[yA], tB=ambAnualEscopo(scope,'temp_media')[yB];
     const pmA=ambAnualEscopo(scope,'pm25')[yA], pmB=ambAnualEscopo(scope,'pm25')[yB];
-    const chg=totA?((totB-totA)/totA*100):0;
+    const chg=totA!=null&&totA!==0&&totB!=null?((totB-totA)/totA*100):null;
     document.getElementById('anKpis').innerHTML=
-      kpi('Soma dos grupos '+yA,f0(totA),'',nomeEscopo(scope),'📋','#94a3b8')+
-      kpi('Soma dos grupos '+yB,f0(totB),'',(chg>=0?'+':'')+chg.toFixed(0)+'% vs '+yA,'📋','#0e7c7b')+
+      kpi('Soma dos grupos '+yA,f0(totA),'',nomeEscopo(scope)+' · '+(sis==='sih'?'SIH':'SIH + SIM disponível'), '📋','#94a3b8')+
+      kpi('Soma dos grupos '+yB,f0(totB),'',(chg!=null?(chg>=0?'+':'')+chg.toFixed(0)+'% vs '+yA:'Sem comparação disponível')+' · '+(sis==='sih'?'SIH':'SIH + SIM disponível'), '📋','#0e7c7b')+
       kpi('Temp. '+yA+' → '+yB,(tA!=null?fmt(tA):'—')+' → '+(tB!=null?fmt(tB):'—'),'°C',(tA!=null&&tB!=null?((tB-tA>=0?'+':'')+(tB-tA).toFixed(1)+'°C'):''),'🌡️','#e8590c')+
       kpi('PM2.5 '+yA+' → '+yB,(pmA!=null?fmt(pmA):'—')+' → '+(pmB!=null?fmt(pmB):'—'),'µg/m³','',(pmA!=null&&pmB!=null?(pmB>pmA?'🔺':pmB<pmA?'🔻':''):''),'#6741d9');
     const area=document.getElementById('anArea');
     if(gran==='anual'){
       area.innerHTML=`<div class="grid g2">
-        ${chartCard('🏥 Agravos: '+yA+' vs '+yB,'Casos por grupo','anBar','lg')}
+        ${chartCard('🏥 Agravos: '+yA+' vs '+yB,'Registros disponíveis por grupo · SIH + SIM na janela comum','anBar','lg')}
         ${chartCard('🌎 Ambiente: '+yA+' vs '+yB,'Indicadores ambientais','anAmb','lg')}</div>`;
       CH.bar('anBar',grupos.map(d=>d.label),[
-        {name:String(yA),color:'#94a3b8',data:grupos.map(d=>totAnoG(scope,d.grupo,yA))},
-        {name:String(yB),color:'#0e7c7b',data:grupos.map(d=>totAnoG(scope,d.grupo,yB))}],{rotate:40});
+        {name:String(yA),color:'#94a3b8',data:grupos.map(d=>totAnoG(scope,d.grupo,yA,sis))},
+        {name:String(yB),color:'#0e7c7b',data:grupos.map(d=>totAnoG(scope,d.grupo,yB,sis))}],{rotate:40});
       const vars=['temp_media','temp_max','pm25','precip','dias_sem_chuva'];
       CH.bar('anAmb',vars.map(v=>VARS[v].label),[
         {name:String(yA),color:'#94a3b8',data:vars.map(v=>ambAnualEscopo(scope,v)[yA]??null)},
         {name:String(yB),color:'#e8590c',data:vars.map(v=>ambAnualEscopo(scope,v)[yB]??null)}],{rotate:22});
     } else {
       area.innerHTML=`<div class="toolbar"><label class="muted">Agravo:</label><select id="anGrupo"></select></div>
-        <div class="card">${'<div class="card-head"><div><h3>📅 Perfil mensal: '+yA+' vs '+yB+'</h3><div class="card-sub">Casos por mês no escopo selecionado</div></div></div>'}<div id="anMes" class="chart lg"></div></div>`;
+        <div class="card">${'<div class="card-head"><div><h3>📅 Perfil mensal: '+yA+' vs '+yB+'</h3><div class="card-sub">Internações SIH por mês no escopo selecionado; SIM não é mensal.</div></div></div>'}<div id="anMes" class="chart lg"></div></div>`;
       const gg=document.getElementById('anGrupo'); grupoOptions(gg,grupo);
       const drawMes=()=>{stA.grupo=gg.value;
         const im=echarts.getInstanceByDom(document.getElementById('anMes')); if(im)im.dispose();

@@ -14,8 +14,7 @@ const RECO = (() => {
 
   // ---- série anual de saúde (sih+sim) ----
   function serieSaude(cod, grupo){
-    const d = (D.saude_anual[cod]||{})[grupo]||{};
-    const out={}; for(const a in d) out[a]=(d[a].sih||0)+(d[a].sim||0); return out;
+    return SAUDE_COBERTURA.serie(cod,grupo,'');
   }
   function totalRecente(cod, grupo, anos=[2020,2021,2022,2023,2024]){
     const s=serieSaude(cod,grupo); return anos.reduce((t,a)=>t+(s[a]||0),0);
